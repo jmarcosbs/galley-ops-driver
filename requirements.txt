@@ -3,6 +3,6 @@ uvicorn
 pydantic
 djangorestframework
 python-dotenv
-pywin32
+pywin32; sys_platform == "win32"
 unidecode
 Pillow

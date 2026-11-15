@@ -1,14 +1,11 @@
+import importlib
+import json
+import os
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from rest_framework.exceptions import APIException
-
-import print_bar
-import print_kitchen
-import print_bill
-import print_dashboard
-
 
 class Dish(BaseModel):
     dish_name: str = Field(..., description="Dish name")
@@ -73,6 +70,22 @@ class DashboardSummaryPayload(BaseModel):
 app = FastAPI(title="Printer API", version="1.0.0")
 
 
+def _dispatch_print(module_name: str, function_name: str, payload: dict, route: str) -> None:
+    mode = os.getenv("DRIVER_PRINT_MODE", "windows").lower()
+
+    if mode == "log":
+        print(json.dumps(payload, ensure_ascii=False), flush=True)
+        return
+
+    if mode != "windows":
+        raise ValueError("DRIVER_PRINT_MODE must be 'log' or 'windows'")
+
+    print(f"📥 Recebido em {route}:")
+    print(payload)
+    printer_module = importlib.import_module(module_name)
+    getattr(printer_module, function_name)(payload)
+
+
 def _handle_print_error(exc: Exception) -> None:
     if isinstance(exc, APIException):
         status_code = getattr(exc, "status_code", 500)
@@ -84,10 +97,7 @@ def _handle_print_error(exc: Exception) -> None:
 @app.post("/print-bar", status_code=202)
 async def print_bar_endpoint(order: Order):
     try:
-        # Printa o body
-        print("📥 Recebido em /print-bar:")
-        print(order.model_dump())
-        print_bar.print_order_bar(order.model_dump())
+        _dispatch_print("print_bar", "print_order_bar", order.model_dump(), "/print-bar")
     except Exception as exc:
         _handle_print_error(exc)
     return {"message": "Sent to bar printer"}
@@ -96,10 +106,7 @@ async def print_bar_endpoint(order: Order):
 @app.post("/print-kitchen", status_code=202)
 async def print_kitchen_endpoint(order: Order):
     try:
-        # Printa o body
-        print("📥 Recebido em /print-kitchen:")
-        print(order.model_dump())
-        print_kitchen.print_order_kitchen(order.model_dump())
+        _dispatch_print("print_kitchen", "print_order_kitchen", order.model_dump(), "/print-kitchen")
     except Exception as exc:
         _handle_print_error(exc)
     return {"message": "Sent to kitchen printer"}
@@ -108,10 +115,7 @@ async def print_kitchen_endpoint(order: Order):
 @app.post("/print-bill", status_code=202)
 async def print_bill_endpoint(order: BillOrder):
     try:
-        # Printa o body
-        print("📥 Recebido em /print-bill:")
-        print(order.model_dump())
-        print_bill.print_order_bill(order.model_dump())
+        _dispatch_print("print_bill", "print_order_bill", order.model_dump(), "/print-bill")
     except Exception as exc:
         _handle_print_error(exc)
     return {"message": "Bill sent to bill printer"}
@@ -120,9 +124,12 @@ async def print_bill_endpoint(order: BillOrder):
 @app.post("/print-dashboard-service-fee", status_code=202)
 async def print_dashboard_service_fee(payload: DashboardSummaryPayload):
     try:
-        print("📥 Recebido em /print-dashboard-service-fee:")
-        print(payload.model_dump())
-        print_dashboard.print_dashboard_summary(payload.model_dump())
+        _dispatch_print(
+            "print_dashboard",
+            "print_dashboard_summary",
+            payload.model_dump(),
+            "/print-dashboard-service-fee",
+        )
     except Exception as exc:
         _handle_print_error(exc)
     return {"message": "Dashboard summary sent to printer"}
