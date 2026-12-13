@@ -1,14 +1,13 @@
-import os
 from datetime import datetime
 
 from dotenv import load_dotenv
 from rest_framework.exceptions import APIException
 from unidecode import unidecode
 from win32 import win32print
+from printer_config import printer_for
 
 load_dotenv()
 
-REPORT_PRINTER = os.getenv("REPORT_PRINTER") or os.getenv("BILL_PRINTER")
 CUT = b"\x1B\x69"
 WEEKDAY_LABELS = [
     "Segunda-feira",
@@ -36,9 +35,10 @@ class PrinterNotConfiguredException(APIException):
 
 
 def _require_printer() -> str:
-    if not REPORT_PRINTER:
-        raise PrinterNotConfiguredException()
-    return REPORT_PRINTER
+    try:
+        return printer_for("report")
+    except ValueError as exc:
+        raise PrinterNotConfiguredException() from exc
 
 
 def is_printer_offline() -> bool:

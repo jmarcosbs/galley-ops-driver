@@ -5,10 +5,9 @@ from rest_framework.exceptions import APIException
 from unidecode import unidecode
 import os
 from dotenv import load_dotenv
+from printer_config import printer_for
 
 load_dotenv()
-
-default_printer = os.getenv('BILL_PRINTER')
 
 CUT = b"\x1B\x69"  # corte total Epson ESC/POS
 BEEP_TIMES = 1
@@ -21,9 +20,9 @@ class PrinterOfflineException(APIException):
     default_code = "printer_offline"
 
 
-def is_printer_offline_all():
+def is_printer_offline_all(printer_name=None):
     try:
-        hPrinter = win32print.OpenPrinter(default_printer)
+        hPrinter = win32print.OpenPrinter(printer_name or printer_for("bill"))
         win32print.GetPrinter(hPrinter, 2)
         win32print.ClosePrinter(hPrinter)
         return False
@@ -36,7 +35,8 @@ def print_order_bill(order_data):
     Imprime uma conta detalhada: cabeçalho e mensagens centralizadas,
     itens e totais alinhados à esquerda.
     """
-    if is_printer_offline_all():
+    printer_name = printer_for("bill")
+    if is_printer_offline_all(printer_name):
         raise PrinterOfflineException()
 
     hPrinter = None
@@ -46,7 +46,7 @@ def print_order_bill(order_data):
     try:
         payload = build_bill_payload(order_data)
 
-        hPrinter = win32print.OpenPrinter(default_printer)
+        hPrinter = win32print.OpenPrinter(printer_name)
         win32print.StartDocPrinter(hPrinter, 1, (payload["title"], None, "RAW"))
         doc_started = True
         win32print.StartPagePrinter(hPrinter)

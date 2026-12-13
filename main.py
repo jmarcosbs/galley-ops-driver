@@ -3,9 +3,10 @@ import json
 import os
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 from rest_framework.exceptions import APIException
+from printer_diagnostics import send_local_test
 
 class Dish(BaseModel):
     dish_name: str = Field(..., description="Dish name")
@@ -95,7 +96,7 @@ def _handle_print_error(exc: Exception) -> None:
 
 
 @app.post("/print-bar", status_code=202)
-async def print_bar_endpoint(order: Order):
+def print_bar_endpoint(order: Order):
     try:
         _dispatch_print("print_bar", "print_order_bar", order.model_dump(), "/print-bar")
     except Exception as exc:
@@ -104,7 +105,7 @@ async def print_bar_endpoint(order: Order):
 
 
 @app.post("/print-kitchen", status_code=202)
-async def print_kitchen_endpoint(order: Order):
+def print_kitchen_endpoint(order: Order):
     try:
         _dispatch_print("print_kitchen", "print_order_kitchen", order.model_dump(), "/print-kitchen")
     except Exception as exc:
@@ -113,7 +114,7 @@ async def print_kitchen_endpoint(order: Order):
 
 
 @app.post("/print-bill", status_code=202)
-async def print_bill_endpoint(order: BillOrder):
+def print_bill_endpoint(order: BillOrder):
     try:
         _dispatch_print("print_bill", "print_order_bill", order.model_dump(), "/print-bill")
     except Exception as exc:
@@ -122,7 +123,7 @@ async def print_bill_endpoint(order: BillOrder):
 
 
 @app.post("/print-dashboard-service-fee", status_code=202)
-async def print_dashboard_service_fee(payload: DashboardSummaryPayload):
+def print_dashboard_service_fee(payload: DashboardSummaryPayload):
     try:
         _dispatch_print(
             "print_dashboard",
@@ -138,3 +139,16 @@ async def print_dashboard_service_fee(payload: DashboardSummaryPayload):
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.post("/local/test-print/{role}")
+def test_print_endpoint(role: str, request: Request):
+    try:
+        send_local_test(role, request.client.host if request.client else "")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Falha ao testar a impressora: {exc}") from exc
+    return {"message": "Página de teste enviada ao spooler"}

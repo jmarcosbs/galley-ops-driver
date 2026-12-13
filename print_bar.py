@@ -2,13 +2,10 @@ from datetime import datetime
 from win32 import win32print
 from rest_framework.exceptions import APIException
 from unidecode import unidecode
-import os
 from dotenv import load_dotenv
+from printer_config import printer_for
 
 load_dotenv()
-
-# dish_name da impressora (substitua com o dish_name da sua impressora ESC/P)
-default_printer = os.getenv('BAR_PRINTER')
 
 BEEP_TIMES = 1
 BEEP_DURATION = 3
@@ -18,9 +15,9 @@ class PrinterOfflineException(APIException):
     default_detail = "A impressora está offline ou não está acessível."
     default_code = "printer_offline"
     
-def is_printer_offline_all():
+def is_printer_offline_all(printer_name=None):
     try:
-        hPrinter = win32print.OpenPrinter(default_printer)
+        hPrinter = win32print.OpenPrinter(printer_name or printer_for("bar"))
         # Nível 2 retorna um dicionário com informações detalhadas sobre a impressora
         printer_info = win32print.GetPrinter(hPrinter, 2)
         # print(printer_info)
@@ -30,7 +27,8 @@ def is_printer_offline_all():
         return True
 
 def print_order_bar(order_data):
-    if is_printer_offline_all():
+    printer_name = printer_for("bar")
+    if is_printer_offline_all(printer_name):
         raise PrinterOfflineException()
 
     hPrinter = None
@@ -49,7 +47,7 @@ def print_order_bar(order_data):
         waiter = order_data['waiter']
         is_outside = order_data['is_outside']
 
-        hPrinter = win32print.OpenPrinter(default_printer)
+        hPrinter = win32print.OpenPrinter(printer_name)
         win32print.StartDocPrinter(
             hPrinter, 1, (f'pedido_{order_id}_mesa_{table_number}', None, "RAW")
         )

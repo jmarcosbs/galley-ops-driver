@@ -1,0 +1,13 @@
+<service>
+  <id>GalleyOpsPrinter</id>
+  <name>Galley Ops Printer</name>
+  <description>Recebe pedidos do Galley Ops e imprime nas filas configuradas neste Windows.</description>
+  <executable>%BASE%\GalleyPrinterAgent\GalleyPrinterAgent.exe</executable>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>Spooler</depend>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll" />
+  <onfailure action="restart" delay="15 sec" />
+</service>
