@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from log_viewer import LogWindow
 from printer_config import ROLES, load_printers, save_printers
 from windows_printers import list_installed_printers
 
@@ -17,6 +18,7 @@ LABELS = {"kitchen": "Cozinha", "bar": "Bar / copa", "bill": "Fechamento de cont
 class ConfigurationWindow:
     def __init__(self, root: tk.Tk):
         self.root = root
+        self.log_window = None
         root.title("Galley Ops · Impressoras")
         root.resizable(False, False)
 
@@ -50,6 +52,7 @@ class ConfigurationWindow:
         actions.grid(row=6, column=0, columnspan=3, sticky="e")
         ttk.Button(actions, text="Atualizar lista", command=self.refresh).grid(row=0, column=0, padx=(0, 8))
         ttk.Button(actions, text="Salvar", command=self.save).grid(row=0, column=1)
+        ttk.Button(actions, text="Ver logs", command=self.show_logs).grid(row=0, column=2, padx=(8, 0))
 
         try:
             for role, name in load_printers().items():
@@ -57,6 +60,13 @@ class ConfigurationWindow:
         except ValueError as exc:
             messagebox.showerror("Configuração inválida", str(exc), parent=root)
         self.refresh()
+
+    def show_logs(self):
+        if self.log_window is None or not self.log_window.window.winfo_exists():
+            self.log_window = LogWindow(self.root)
+        else:
+            self.log_window.window.lift()
+            self.log_window.window.focus_set()
 
     def refresh(self):
         try:

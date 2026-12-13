@@ -1,46 +1,55 @@
-# Instalação no Windows
+# Windows installation
 
-## O que o instalador faz
+## What the installer does
 
-- Instala dois executáveis: o agente de impressão e a janela de configuração.
-- Registra `GalleyOpsPrinter` como serviço automático, dependente do serviço de impressão do Windows (`Spooler`).
-- Cria um atalho **Galley Ops Printer → Configurar impressoras** no menu Iniciar.
-- Mantém a seleção das impressoras em `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`. O arquivo é lido antes de cada trabalho; salvar mudanças não exige reiniciar o serviço.
-- Envia a página de teste pelo próprio serviço, de modo que o teste usa a mesma conta que imprimirá os pedidos. A rota de teste só aceita conexões originadas do próprio PC.
+- Installs two executables: the printing agent and the desktop configuration app.
+- Registers `GalleyOpsPrinter` as an automatic service that depends on the Windows print spooler (`Spooler`).
+- Creates a printer configuration shortcut under **Galley Ops Printer** in the Start menu.
+- Stores printer selections in `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`. The service reads this file before every print job; saving changes does not require a restart.
+- Sends test pages through the service, so tests use the same account that handles actual orders. The test endpoint accepts connections only from the same PC.
+- Provides a log viewer in the desktop app for service output, service errors, and service manager messages.
 
-O relatório do dashboard usa a impressora de fechamento de conta, salvo se `REPORT_PRINTER` estiver definido no ambiente do serviço. O instalador preserva a configuração ao desinstalar, para facilitar reinstalação.
+The dashboard report uses the bill printer unless `REPORT_PRINTER` is set in the service environment. Uninstalling preserves printer selections to simplify reinstallation.
 
-## Gerar o instalador
+## Building the installer
 
-Execute em um **Windows x64** com Python 3.12, o Python Launcher (`py`) e Inno Setup 6.3 ou mais recente instalados:
+Run this on **Windows x64** with Python 3.12, the Python Launcher (`py`), and Inno Setup 6.3 or later installed:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\windows\build.ps1
 ```
 
-O script instala as dependências em `build\windows\venv`, empacota ambos os programas com PyInstaller, baixa o WinSW 2.13.0 com verificação SHA-256 e gera `build\windows\output\GalleyOpsPrinterSetup.exe`. Para uma build sem download do WinSW, passe `-WinSWBinary C:\caminho\WinSW-x64.exe_Release`. Use `-ISCCPath` se `ISCC.exe` não estiver no PATH nem no local padrão.
+The script installs dependencies in `build\windows\venv`, packages both programs with PyInstaller, downloads WinSW 2.13.0 with SHA-256 verification, and generates `build\windows\output\GalleyOpsPrinterSetup.exe`. To build without downloading WinSW, pass `-WinSWBinary C:\path\WinSW-x64.exe_Release`. Use `-ISCCPath` if `ISCC.exe` is neither on PATH nor in its default location.
 
-## Instalar e configurar
+## Installing and configuring
 
-1. Instale no Windows as impressoras térmicas e os drivers fornecidos pelo fabricante. Confirme que cada uma aparece em **Impressoras e scanners** e aceita comandos ESC/POS em modo RAW.
-2. Execute `GalleyOpsPrinterSetup.exe` como administrador. O instalador registra e inicia o serviço.
-3. Na janela aberta ao final da instalação, escolha as filas de **Cozinha**, **Bar / copa** e **Fechamento de conta** e clique em **Salvar**.
-4. Use **Testar** em cada função. O teste salva as escolhas atuais e solicita ao serviço que imprima uma página curta. Se a conta do serviço não enxergar uma fila, o teste informa a falha.
-5. Confira `http://127.0.0.1:8000/health` no próprio PC e uma impressão real enviada pelo servidor pela VPN.
+1. Install the thermal printers and their manufacturer-provided Windows drivers. Confirm that each printer appears in **Printers & scanners** and accepts ESC/POS commands in RAW mode.
+2. Run `GalleyOpsPrinterSetup.exe` as administrator. The installer registers and starts the service.
+3. In the configuration window, select the kitchen, bar, and bill printer queues, then click the save button.
+4. Use the test button for each role. Testing saves the current selections and asks the service to print a short page. If the service account cannot access a queue, the test reports the failure.
+5. Check `http://127.0.0.1:8000/health` on the PC, then send a real print request from the server over the VPN.
 
-O serviço inicia com o Windows, inclusive antes do login. A janela só abre na primeira instalação ou pelo atalho. O serviço roda como `LocalSystem` por padrão; para impressoras de rede instaladas apenas no perfil de um usuário, instale a fila para o computador ou configure o serviço com uma conta que tenha acesso a ela. Não é preciso abrir a janela para receber trabalhos.
+The service starts with Windows, including before login. The desktop window opens after installation or through its shortcut; it does not need to remain open to receive jobs. The service runs as `LocalSystem` by default. For network printers installed only in a user's profile, install the queue for the computer or configure the service to use an account with access to it.
 
-A API escuta em `0.0.0.0:8000` por padrão, como na instalação manual. Se a VPN ou o Firewall do Windows ainda não permitem o tráfego do servidor, autorize a porta somente para o IP do servidor na VPN. O instalador não cria uma regra ampla de firewall.
+The API listens on `0.0.0.0:8000` by default, matching manual installations. If the VPN or Windows Firewall blocks traffic from the server, allow the port only for the server's VPN IP address. The installer does not create a broad firewall rule.
 
-Os logs ficam na pasta `logs` dentro da instalação. Atualizações do instalador param o serviço, substituem os executáveis e iniciam o serviço novamente. A desinstalação para e remove o serviço; a seleção em `%PROGRAMDATA%` permanece.
+Logs are stored in the `logs` directory inside the installation folder. Installer updates stop the service, replace executables, and restart it. Uninstalling stops and removes the service while preserving printer selections in `%PROGRAMDATA%`.
 
-## Diagnóstico
+## Viewing logs in the desktop app
 
-Em PowerShell, como administrador:
+Open the configuration app and click **Ver logs** (View logs). Select service output, service errors, or service manager logs. The window refreshes every second; uncheck automatic refresh to pause it, or use the refresh button for a manual update. Scrolling up preserves your position while new messages arrive.
+
+The viewer reads at most the last 128 KiB and displays up to 500 lines per file. It handles log rotation and reports missing files or permission errors without closing the app. It only reads local files and does not modify or clear service logs. When running from source, it looks in `driver/logs`; a manually started Uvicorn process writes to its terminal unless you redirect its output to those files.
+
+After changing the desktop app, rebuild and install the Windows package to make the viewer available on the printer PC.
+
+## Troubleshooting
+
+In an administrator PowerShell terminal:
 
 ```powershell
 Get-Service GalleyOpsPrinter
 Get-Content 'C:\Program Files\Galley Ops Printer\logs\GalleyPrinterService.out.log' -Tail 50
 ```
 
-Se **Testar** funcionar mas o servidor não alcançar a API, confira a VPN, o endereço configurado no backend e a regra de firewall. Se **Testar** falhar, confira o nome da fila, papel, spooler e acesso da conta do serviço.
+If local printing tests work but the server cannot reach the API, check the VPN, the address configured in the backend, and the firewall rule. If a local test fails, check the queue name, paper, spooler, and the service account's printer access.

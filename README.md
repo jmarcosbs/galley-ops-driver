@@ -1,25 +1,27 @@
 # Galley Ops Driver API
 
-API para despachar impressão de comandas e contas nas impressoras instaladas no Windows.
+API for printing order tickets and bills on printers installed in Windows.
 
-## Instalador Windows
+## Windows installer
 
-O instalador fornece uma janela para escolher as filas de **cozinha**, **bar** e **fechamento de conta**, e instala a API como serviço iniciado automaticamente com o Windows. Consulte [windows/README.md](windows/README.md) para gerar o instalador, instalar e testar. As impressoras físicas e seus drivers devem estar instalados no Windows antes da configuração.
+The installer provides a desktop window to select **kitchen**, **bar**, and **bill** printer queues and installs the API as a service that starts automatically with Windows. See [windows/README.md](windows/README.md) for build, installation, and testing instructions. Install the physical printers and their Windows drivers before configuring the app.
 
-## Rodando local
-1. Crie/ajuste variáveis de ambiente: `BAR_PRINTER` (bar), `KITCHEN_PRINTER` (cozinha), `BILL_PRINTER` (conta), `BILL_LOGO_PATH` (logo opcional) e `BILL_LOGO_MAX_WIDTH_DOTS` (largura máxima em pontos, padrão 256). O instalador grava as escolhas em `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`, que têm prioridade sobre as variáveis de ambiente.
-2. Instale deps base: `pip install fastapi uvicorn pydantic djangorestframework python-dotenv pywin32 unidecode Pillow`.
-3. Suba o servidor: `uvicorn main:app --host 0.0.0.0 --port 8000`.
+The desktop window includes a **Ver logs** (View logs) button. Select service output, service errors, or service manager logs; the viewer refreshes every second and shows up to 500 lines within the last 128 KiB of each file. You can pause automatic refresh to inspect messages. Logs are read locally from the installation directory and are never modified by the viewer.
+
+## Running locally
+1. Configure environment variables: `BAR_PRINTER` (bar), `KITCHEN_PRINTER` (kitchen), `BILL_PRINTER` (bill), `BILL_LOGO_PATH` (optional logo), and `BILL_LOGO_MAX_WIDTH_DOTS` (maximum width in dots, default 256). The installer saves printer choices in `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`; these take precedence over environment variables.
+2. Install the base dependencies: `pip install fastapi uvicorn pydantic djangorestframework python-dotenv pywin32 unidecode Pillow`.
+3. Start the server: `uvicorn main:app --host 0.0.0.0 --port 8000`.
 
 ## Endpoints
-- `GET /health` — verifica se a API esta online.
-- `POST /print-bar` — imprime apenas itens do departamento `bar` na impressora do bar.
-- `POST /print-kitchen` — imprime apenas itens do departamento `kitchen` na impressora da cozinha.
-- `POST /print-bill` — imprime a conta final com itens, servico e total a pagar.
-- `POST /print-dashboard-service-fee` — imprime o relatório de serviço.
-- `POST /local/test-print/{role}` — página de teste iniciada no próprio PC (`kitchen`, `bar` ou `bill`); rejeita conexões externas.
+- `GET /health` — checks whether the API is online.
+- `POST /print-bar` — prints only `bar` department items on the bar printer.
+- `POST /print-kitchen` — prints only `kitchen` department items on the kitchen printer.
+- `POST /print-bill` — prints the final bill with items, service fee, and total due.
+- `POST /print-dashboard-service-fee` — prints the service fee report.
+- `POST /local/test-print/{role}` — prints a test page requested from the same PC (`kitchen`, `bar`, or `bill`); rejects external connections.
 
-### Corpo esperado (Order)
+### Expected payload (Order)
 ```json
 {
   "id": 1,
@@ -27,23 +29,23 @@ O instalador fornece uma janela para escolher as filas de **cozinha**, **bar** e
   "table_number": 12,
   "order_dishes": [
     {
-      "dish": {"dish_name": "Suco de Laranja", "department": "bar"},
+      "dish": {"dish_name": "Orange Juice", "department": "bar"},
       "amount": 1,
-      "dish_note": "sem acucar"
+      "dish_note": "no sugar"
     },
     {
-      "dish": {"dish_name": "Pizza Margherita", "department": "kitchen"},
+      "dish": {"dish_name": "Margherita Pizza", "department": "kitchen"},
       "amount": 1,
       "dish_note": null
     }
   ],
   "order_note": "",
-  "waiter": "Joao",
+  "waiter": "Alex",
   "is_outside": false
 }
 ```
 
-### Corpo esperado (Bill)
+### Expected payload (Bill)
 ```json
 {
   "id": 3,
@@ -51,26 +53,26 @@ O instalador fornece uma janela para escolher as filas de **cozinha**, **bar** e
   "table_number": 8,
   "order_dishes": [
     {
-      "dish": {"dish_name": "Cerveja", "department": "bar", "price": 9.5},
+      "dish": {"dish_name": "Beer", "department": "bar", "price": 9.5},
       "amount": 2,
       "dish_note": null,
       "unit_price": 9.5
     },
     {
-      "dish": {"dish_name": "Hamburguer", "department": "kitchen", "price": 28},
+      "dish": {"dish_name": "Burger", "department": "kitchen", "price": 28},
       "amount": 1,
-      "dish_note": "bem passado",
+      "dish_note": "well done",
       "unit_price": 28
     }
   ],
   "order_note": "",
-  "waiter": "Joao",
+  "waiter": "Alex",
   "is_outside": false,
   "subtotal": 47,
   "service_fee": 4.7,
   "final_value": 51.7,
-  "company_name": "Restaurante Exemplo LTDA",
-  "company_address": "Rua das Flores, 123 - Centro - Cidade/UF",
+  "company_name": "Example Restaurant Ltd.",
+  "company_address": "123 Example Street - Downtown - City/State",
   "company_cnpj": "00.000.000/0001-00",
   "company_ie": "123456789",
   "access_key": "00000000000000000000000000000000000000000000",
@@ -84,13 +86,13 @@ O instalador fornece uma janela para escolher as filas de **cozinha**, **bar** e
 }
 ```
 
-## Colecao Postman
-- Arquivo: `printer.postman_collection.json` (em `docs/`).
-- Configure a variavel `base_url` (default: `http://localhost:8000`).
-- Requests incluidos:
+## Postman collection
+- File: `printer.postman_collection.json` (in `docs/`).
+- Set the `base_url` variable (default: `http://localhost:8000`).
+- Included requests:
   - **Health** (`GET {{base_url}}/health`)
-  - **Print Bar** (`POST {{base_url}}/print-bar`) com body de exemplo do Order.
-  - **Print Kitchen** (`POST {{base_url}}/print-kitchen`) com body de exemplo do Order.
-  - **Print Bill** (`POST {{base_url}}/print-bill`) com body de exemplo do Bill.
+  - **Print Bar** (`POST {{base_url}}/print-bar`) with a sample Order payload.
+  - **Print Kitchen** (`POST {{base_url}}/print-kitchen`) with a sample Order payload.
+  - **Print Bill** (`POST {{base_url}}/print-bill`) with a sample Bill payload.
 
-Importe o arquivo no Postman (File > Import) e selecione a colecao para testar os endpoints.
+Import the file into Postman (File > Import) and select the collection to test the endpoints.

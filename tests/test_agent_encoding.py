@@ -16,6 +16,8 @@ class AgentEncodingTests(unittest.TestCase):
             output.write("📥 pedido recebido")
             output.flush()
             self.assertIn("📥".encode("utf-8"), output.buffer.getvalue())
+            self.assertTrue(output.line_buffering)
+            self.assertTrue(errors.line_buffering)
             self.assertEqual(output.encoding, "utf-8")
             self.assertEqual(errors.encoding, "utf-8")
 
