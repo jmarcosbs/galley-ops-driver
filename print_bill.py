@@ -1,3 +1,4 @@
+from spooler_cleanup import finish_spooler_job
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from win32 import win32print
@@ -5,6 +6,7 @@ from rest_framework.exceptions import APIException
 from unidecode import unidecode
 import os
 from dotenv import load_dotenv
+from bill_logo import selected_bill_logo_path
 from printer_config import printer_for
 
 load_dotenv()
@@ -64,21 +66,7 @@ def print_order_bill(order_data):
     except Exception as e:
         raise APIException(f"Erro durante a impressão: {str(e)}")
     finally:
-        if page_started and hPrinter:
-            try:
-                win32print.EndPagePrinter(hPrinter)
-            except Exception:
-                pass
-        if doc_started and hPrinter:
-            try:
-                win32print.EndDocPrinter(hPrinter)
-            except Exception:
-                pass
-        if hPrinter:
-            try:
-                win32print.ClosePrinter(hPrinter)
-            except Exception:
-                pass
+        finish_spooler_job(win32print, hPrinter, page_started, doc_started)
 
 
 def build_bill_payload(order_data):
@@ -170,12 +158,12 @@ def build_logo() -> Optional[bytes]:
     """
     Gera bytes ESC/POS do logo e registra logs de diagnóstico.
     """
-    logo_path = os.getenv("BILL_LOGO_PATH")
+    logo_path = selected_bill_logo_path()
 
     print("\n[LOGO] Iniciando carregamento do logo...")
 
     if not logo_path:
-        print("[LOGO] Variável BILL_LOGO_PATH não definida.")
+        print("[LOGO] Nenhuma logo da conta configurada.")
         return None
 
     print(f"[LOGO] Caminho informado: {logo_path}")

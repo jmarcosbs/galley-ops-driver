@@ -41,7 +41,9 @@ foreach ($target in @(@('GalleyPrinterAgent', 'agent.py', '--console'), @('Galle
 
 $wrapperDestination = Join-Path $package 'GalleyPrinterService.exe'
 if ($WinSWBinary) {
-    Copy-Item -Force $WinSWBinary $wrapperDestination
+    if ([IO.Path]::GetFullPath($WinSWBinary) -ine [IO.Path]::GetFullPath($wrapperDestination)) {
+        Copy-Item -Force $WinSWBinary $wrapperDestination
+    }
 } else {
     $url = 'https://github.com/winsw/winsw/releases/download/v2.13.0/WinSW-x64.exe_Release'
     Invoke-WebRequest -Uri $url -OutFile $wrapperDestination
@@ -64,6 +66,10 @@ if (-not $ISCCPath) {
 }
 if (-not $ISCCPath) {
     $candidate = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+    if (Test-Path $candidate) { $ISCCPath = $candidate }
+}
+if (-not $ISCCPath) {
+    $candidate = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
     if (Test-Path $candidate) { $ISCCPath = $candidate }
 }
 if (-not $ISCCPath -or -not (Test-Path $ISCCPath)) {

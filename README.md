@@ -9,7 +9,7 @@ The installer provides a desktop window to select **kitchen**, **bar**, and **bi
 The desktop window includes a **Ver logs** (View logs) button. Select service output, service errors, or service manager logs; the viewer refreshes every second and shows up to 500 lines within the last 128 KiB of each file. You can pause automatic refresh to inspect messages. Logs are read locally from the installation directory and are never modified by the viewer.
 
 ## Running locally
-1. Configure environment variables: `BAR_PRINTER` (bar), `KITCHEN_PRINTER` (kitchen), `BILL_PRINTER` (bill), `BILL_LOGO_PATH` (optional logo), and `BILL_LOGO_MAX_WIDTH_DOTS` (maximum width in dots, default 256). The installer saves printer choices in `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`; these take precedence over environment variables.
+1. Configure environment variables: `BAR_PRINTER` (bar), `KITCHEN_PRINTER` (kitchen), `BILL_PRINTER` (bill), `BILL_LOGO_PATH` (optional manual logo), and `BILL_LOGO_MAX_WIDTH_DOTS` (maximum width in dots, default 256). The installer saves printer choices in `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`; these take precedence over environment variables. The desktop app can also save a bill logo to `%PROGRAMDATA%\GalleyOpsPrinter\bill-logo.png`, which takes precedence over `BILL_LOGO_PATH`.
 2. Install the base dependencies: `pip install fastapi uvicorn pydantic djangorestframework python-dotenv pywin32 unidecode Pillow`.
 3. Start the server: `uvicorn main:app --host 0.0.0.0 --port 8000`.
 
@@ -96,3 +96,29 @@ The desktop window includes a **Ver logs** (View logs) button. Select service ou
   - **Print Bill** (`POST {{base_url}}/print-bill`) with a sample Bill payload.
 
 Import the file into Postman (File > Import) and select the collection to test the endpoints.
+
+## Persistent print queue
+
+The Windows agent stores its queue in `print-queue.sqlite3` beside
+`printer-config.json` (normally under `%ProgramData%\GalleyOpsPrinter`).
+Bar, kitchen, bills and reports share the queue. Jobs targeting the same
+Windows printer run sequentially; different printers can run in parallel.
+
+The print endpoints return HTTP 202 after the job is stored. Send an
+`Idempotency-Key` header to make retries safe. Reusing a key with a different
+payload returns 409. Older clients without a key still work, but their retries
+cannot be deduplicated.
+
+Open **Fila de impressão** in the desktop configuration app to inspect jobs.
+`submitted` means the print function returned after submitting to the spooler.
+`uncertain` means the agent cannot establish the outcome and will not
+automatically resend. Inspect the Windows spooler and paper before confirming
+a manual reprint. A manual reprint creates a new job.
+
+The database contains print payloads, including bill data. Keep the directory
+restricted to the service and authorized operators. Jobs are retained for
+deduplication; plan periodic archival before removing old records.
+
+Deploy the updated Windows agent first, then the backend. The backend uses
+`PRINT_JOB_NAMESPACE` when set, otherwise `SERVICE_DOMAIN`, as the prefix
+for job keys. Keep that namespace stable and unique per environment.

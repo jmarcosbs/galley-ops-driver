@@ -1,3 +1,4 @@
+from spooler_cleanup import finish_spooler_job
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -78,21 +79,7 @@ def print_dashboard_summary(report_data):
     except Exception as exc:
         raise APIException(f"Erro durante a impressão: {exc}")
     finally:
-        if page_started and hPrinter:
-            try:
-                win32print.EndPagePrinter(hPrinter)
-            except Exception:
-                pass
-        if doc_started and hPrinter:
-            try:
-                win32print.EndDocPrinter(hPrinter)
-            except Exception:
-                pass
-        if hPrinter:
-            try:
-                win32print.ClosePrinter(hPrinter)
-            except Exception:
-                pass
+        finish_spooler_job(win32print, hPrinter, page_started, doc_started)
 
 
 def build_summary_payload(report_data) -> bytes:

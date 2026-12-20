@@ -1,9 +1,23 @@
 """Shared printer mappings for the Windows service and configuration window."""
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 import tempfile
 from pathlib import Path
+
+
+_printer_override = ContextVar("printer_override", default=None)
+
+
+@contextmanager
+def printer_override(name):
+    token = _printer_override.set(name)
+    try:
+        yield
+    finally:
+        _printer_override.reset(token)
 
 
 ROLES = ("kitchen", "bar", "bill")
@@ -61,6 +75,8 @@ def save_printers(selected: dict[str, str]) -> None:
 
 
 def printer_for(role: str) -> str:
+    if _printer_override.get():
+        return _printer_override.get()
     if role not in (*ROLES, "report"):
         raise ValueError(f"Tipo de impressora desconhecido: {role}")
     selected = load_printers()

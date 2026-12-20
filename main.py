@@ -1,12 +1,12 @@
-import importlib
-import json
-import os
+import sqlite3
+from contextlib import asynccontextmanager
+from uuid import UUID
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
-from rest_framework.exceptions import APIException
 from printer_diagnostics import send_local_test
+from print_queue import QueueConflict, print_queue
 
 class Dish(BaseModel):
     dish_name: str = Field(..., description="Dish name")
@@ -68,72 +68,78 @@ class DashboardSummaryPayload(BaseModel):
     printed_by: Optional[str] = None
 
 
-app = FastAPI(title="Printer API", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app):
+    print_queue.start()
+    try:
+        yield
+    finally:
+        print_queue.stop()
 
 
-def _dispatch_print(module_name: str, function_name: str, payload: dict, route: str) -> None:
-    mode = os.getenv("DRIVER_PRINT_MODE", "windows").lower()
-
-    if mode == "log":
-        print(json.dumps(payload, ensure_ascii=False), flush=True)
-        return
-
-    if mode != "windows":
-        raise ValueError("DRIVER_PRINT_MODE must be 'log' or 'windows'")
-
-    print(f"📥 Recebido em {route}:")
-    print(payload)
-    printer_module = importlib.import_module(module_name)
-    getattr(printer_module, function_name)(payload)
+app = FastAPI(title="Printer API", version="1.0.0", lifespan=lifespan)
 
 
-def _handle_print_error(exc: Exception) -> None:
-    if isinstance(exc, APIException):
-        status_code = getattr(exc, "status_code", 500)
-        detail = getattr(exc, "detail", str(exc))
-        raise HTTPException(status_code=status_code, detail=detail)
-    raise HTTPException(status_code=500, detail=str(exc))
+def enqueue(role, payload, key):
+    try:
+        result = print_queue.enqueue(role, payload.model_dump(), key)
+    except QueueConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (sqlite3.Error, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Fila de impressão indisponível") from exc
+    return result
 
 
 @app.post("/print-bar", status_code=202)
-def print_bar_endpoint(order: Order):
-    try:
-        _dispatch_print("print_bar", "print_order_bar", order.model_dump(), "/print-bar")
-    except Exception as exc:
-        _handle_print_error(exc)
-    return {"message": "Sent to bar printer"}
+def print_bar_endpoint(order: Order, idempotency_key: Optional[str] = Header(None)):
+    return enqueue("bar", order, idempotency_key)
 
 
 @app.post("/print-kitchen", status_code=202)
-def print_kitchen_endpoint(order: Order):
-    try:
-        _dispatch_print("print_kitchen", "print_order_kitchen", order.model_dump(), "/print-kitchen")
-    except Exception as exc:
-        _handle_print_error(exc)
-    return {"message": "Sent to kitchen printer"}
+def print_kitchen_endpoint(order: Order, idempotency_key: Optional[str] = Header(None)):
+    return enqueue("kitchen", order, idempotency_key)
 
 
 @app.post("/print-bill", status_code=202)
-def print_bill_endpoint(order: BillOrder):
-    try:
-        _dispatch_print("print_bill", "print_order_bill", order.model_dump(), "/print-bill")
-    except Exception as exc:
-        _handle_print_error(exc)
-    return {"message": "Bill sent to bill printer"}
+def print_bill_endpoint(order: BillOrder, idempotency_key: Optional[str] = Header(None)):
+    return enqueue("bill", order, idempotency_key)
 
 
 @app.post("/print-dashboard-service-fee", status_code=202)
-def print_dashboard_service_fee(payload: DashboardSummaryPayload):
+def print_dashboard_service_fee(payload: DashboardSummaryPayload,
+                                idempotency_key: Optional[str] = Header(None)):
+    return enqueue("report", payload, idempotency_key)
+
+
+def require_local(request):
+    if not request.client or request.client.host not in ("127.0.0.1", "::1"):
+        raise HTTPException(status_code=403, detail="Acesso local necessário")
+
+
+class ReprintRequest(BaseModel):
+    job_key: str
+    request_id: UUID
+
+
+@app.get("/local/queue")
+def local_queue(request: Request):
+    require_local(request)
+    return print_queue.recent()
+
+
+@app.post("/local/queue/reprint", status_code=202)
+def local_reprint(payload: ReprintRequest, request: Request):
+    require_local(request)
     try:
-        _dispatch_print(
-            "print_dashboard",
-            "print_dashboard_summary",
-            payload.model_dump(),
-            "/print-dashboard-service-fee",
-        )
-    except Exception as exc:
-        _handle_print_error(exc)
-    return {"message": "Dashboard summary sent to printer"}
+        return print_queue.reprint(payload.job_key, str(payload.request_id))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Trabalho não encontrado") from exc
+    except QueueConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (ValueError, sqlite3.Error, OSError) as exc:
+        raise HTTPException(status_code=503, detail="Fila indisponível") from exc
 
 
 @app.get("/health")

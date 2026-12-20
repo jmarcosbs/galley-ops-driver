@@ -1,3 +1,4 @@
+from spooler_cleanup import finish_spooler_job
 from datetime import datetime
 from win32 import win32print
 from rest_framework.exceptions import APIException
@@ -73,22 +74,7 @@ def print_order_bar(order_data):
     except Exception as e:
         raise APIException(f"Erro durante a impressão: {str(e)}")
     finally:
-        # Garante que os handles sejam fechados mesmo em caso de falha, evitando travar a fila da impressora
-        if page_started and hPrinter:
-            try:
-                win32print.EndPagePrinter(hPrinter)
-            except Exception:
-                pass
-        if doc_started and hPrinter:
-            try:
-                win32print.EndDocPrinter(hPrinter)
-            except Exception:
-                pass
-        if hPrinter:
-            try:
-                win32print.ClosePrinter(hPrinter)
-            except Exception:
-                pass
+        finish_spooler_job(win32print, hPrinter, page_started, doc_started)
 
 def cabecalho_pedido(order_id, data_time, waiter, titulo):
     comandos = (

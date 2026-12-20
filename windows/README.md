@@ -6,6 +6,7 @@
 - Registers `GalleyOpsPrinter` as an automatic service that depends on the Windows print spooler (`Spooler`).
 - Creates a printer configuration shortcut under **Galley Ops Printer** in the Start menu.
 - Stores printer selections in `%PROGRAMDATA%\GalleyOpsPrinter\printer-config.json`. The service reads this file before every print job; saving changes does not require a restart.
+- Lets the user choose a bill logo. Saving converts it to `%PROGRAMDATA%\GalleyOpsPrinter\bill-logo.png`; the service loads it for the next bill without a restart. Kitchen, bar, and dashboard printouts do not use this logo.
 - Sends test pages through the service, so tests use the same account that handles actual orders. The test endpoint accepts connections only from the same PC.
 - Provides a log viewer in the desktop app for service output, service errors, and service manager messages.
 
@@ -25,8 +26,8 @@ The script installs dependencies in `build\windows\venv`, packages both programs
 
 1. Install the thermal printers and their manufacturer-provided Windows drivers. Confirm that each printer appears in **Printers & scanners** and accepts ESC/POS commands in RAW mode.
 2. Run `GalleyOpsPrinterSetup.exe` as administrator. The installer registers and starts the service.
-3. In the configuration window, select the kitchen, bar, and bill printer queues, then click the save button.
-4. Use the test button for each role. Testing saves the current selections and asks the service to print a short page. If the service account cannot access a queue, the test reports the failure.
+3. In the configuration window, select the kitchen, bar, and bill printer queues. Optionally choose an image for the bill logo, then click the save button.
+4. Use the test button for each role. Testing saves the current selections and asks the service to print a short text page. It does not print the logo; check the logo with a real bill. If the service account cannot access a queue, the test reports the failure.
 5. Check `http://127.0.0.1:8000/health` on the PC, then send a real print request from the server over the VPN.
 
 The service starts with Windows, including before login. The desktop window opens after installation or through its shortcut; it does not need to remain open to receive jobs. The service runs as `LocalSystem` by default. For network printers installed only in a user's profile, install the queue for the computer or configure the service to use an account with access to it.

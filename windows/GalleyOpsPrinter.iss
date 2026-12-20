@@ -4,7 +4,7 @@
 
 [Setup]
 AppId={{A29F4028-B5FB-4F4C-91AD-E2085F90F4C0}
-AppName=Galley Ops Printer
+AppName=Galley Ops - Impressoras
 AppVersion=1.0.0
 AppPublisher=Galley Ops
 DefaultDirName={autopf}\Galley Ops Printer

@@ -3,11 +3,13 @@
 import tkinter as tk
 import json
 import os
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from log_viewer import LogWindow
+from queue_viewer import QueueWindow
+from bill_logo import save_bill_logo, selected_bill_logo_path
 from printer_config import ROLES, load_printers, save_printers
 from windows_printers import list_installed_printers
 
@@ -18,8 +20,10 @@ LABELS = {"kitchen": "Cozinha", "bar": "Bar / copa", "bill": "Fechamento de cont
 class ConfigurationWindow:
     def __init__(self, root: tk.Tk):
         self.root = root
+        self.queue_window = None
         self.log_window = None
-        root.title("Galley Ops · Impressoras")
+        self.logo_source = None
+        root.title("Galley Ops - Impressoras")
         root.resizable(False, False)
 
         frame = ttk.Frame(root, padding=20)
@@ -44,15 +48,25 @@ class ConfigurationWindow:
                 row=row, column=2, padx=(10, 0), pady=6
             )
 
+        self.logo_value = tk.StringVar(value=str(selected_bill_logo_path() or "Nenhuma logo selecionada"))
+        ttk.Label(frame, text="Logo da conta (opcional)").grid(row=5, column=0, sticky="w", pady=6)
+        ttk.Entry(frame, textvariable=self.logo_value, state="readonly", width=46).grid(
+            row=5, column=1, sticky="ew", pady=6
+        )
+        ttk.Button(frame, text="Escolher imagem", command=self.choose_logo).grid(
+            row=5, column=2, padx=(10, 0), pady=6
+        )
+
         self.status = tk.StringVar(value="")
         ttk.Label(frame, textvariable=self.status, wraplength=540).grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(16, 12)
+            row=6, column=0, columnspan=3, sticky="w", pady=(16, 12)
         )
         actions = ttk.Frame(frame)
-        actions.grid(row=6, column=0, columnspan=3, sticky="e")
+        actions.grid(row=7, column=0, columnspan=3, sticky="e")
         ttk.Button(actions, text="Atualizar lista", command=self.refresh).grid(row=0, column=0, padx=(0, 8))
         ttk.Button(actions, text="Salvar", command=self.save).grid(row=0, column=1)
         ttk.Button(actions, text="Ver logs", command=self.show_logs).grid(row=0, column=2, padx=(8, 0))
+        ttk.Button(actions, text="Fila de impressão", command=self.show_queue).grid(row=0, column=3, padx=(8, 0))
 
         try:
             for role, name in load_printers().items():
@@ -60,6 +74,22 @@ class ConfigurationWindow:
         except ValueError as exc:
             messagebox.showerror("Configuração inválida", str(exc), parent=root)
         self.refresh()
+
+    def choose_logo(self):
+        chosen = filedialog.askopenfilename(
+            parent=self.root,
+            title="Escolher logo da conta",
+            filetypes=[("Imagens", "*.png *.jpg *.jpeg *.bmp"), ("Todos os arquivos", "*.*")],
+        )
+        if chosen:
+            self.logo_source = chosen
+            self.logo_value.set(chosen)
+
+    def show_queue(self):
+        if self.queue_window is None or not self.queue_window.window.winfo_exists():
+            self.queue_window = QueueWindow(self.root)
+        else:
+            self.queue_window.window.lift()
 
     def show_logs(self):
         if self.log_window is None or not self.log_window.window.winfo_exists():
@@ -89,10 +119,14 @@ class ConfigurationWindow:
             messagebox.showerror("Seleção inválida", "Selecione uma impressora instalada para cada função.", parent=self.root)
             return False
         try:
+            if self.logo_source:
+                save_bill_logo(self.logo_source)
             save_printers(selected)
         except (OSError, ValueError) as exc:
             messagebox.showerror("Não foi possível salvar", str(exc), parent=self.root)
             return False
+        self.logo_source = None
+        self.logo_value.set(str(selected_bill_logo_path() or "Nenhuma logo selecionada"))
         self.status.set("Configuração salva. As próximas impressões usarão as novas escolhas.")
         if announce:
             messagebox.showinfo("Configuração salva", "As impressoras foram configuradas.", parent=self.root)
